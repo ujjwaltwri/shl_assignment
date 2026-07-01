@@ -1,9 +1,9 @@
 # Approach Document: SHL Assessment Recommender
 
 ## Design Choices & Architecture
-The conversational agent is designed as a stateless, lightweight FastAPI service. Since the primary constraint is response time (30 seconds maximum) and conversation state is provided on every request, we avoided heavy orchestrators like LangChain or LlamaIndex. Instead, we use the `google-generativeai` SDK directly with the `gemini-2.5-flash` model. 
+The conversational agent is designed as a stateless, lightweight FastAPI service. Given the strict constraints—specifically the 30-second maximum timeout per call, the stateless requirement ("Your service stores no per-conversation state"), and the absolute need for schema compliance—we deliberately avoided heavy orchestrators like **LangChain, LangGraph, or LlamaIndex**. 
 
-This approach minimizes cold-start overhead, maximizes latency performance, and gives us complete, unabstracted control over the JSON schema generation, ensuring strict compliance with the automated evaluator's expectations. 
+While tools like LangGraph are excellent for stateful, complex multi-agent workflows, this assignment requires a purely stateless transformation of `history -> JSON response`. Using a raw SDK (`google-generativeai`) over these frameworks prevents unnecessary overhead, eliminates unpredictable parser failures, and maximizes latency performance. We directly use the **Gemini 2.5 Flash** model, which is exceptionally fast and capable of strictly adhering to JSON schemas.
 
 ## Retrieval Setup
 Given the catalog size is approximately 370 items and the text representation of the crucial fields (`name`, `link`, `keys`, `description`, `duration`, `languages`) translates to around 220KB (well under 50,000 tokens), we determined that standard Vector DB retrieval (FAISS/Chroma) was unnecessary overhead.
@@ -19,8 +19,10 @@ The prompt utilizes a strong system instruction that strictly binds the agent to
 4. **Context Injection**: The raw JSON representation of the catalog.
 5. **Conversation History**: Appended cleanly with User/Assistant roles to give the model the sequence of events.
 
-## Evaluation Approach
-We tested the API manually to ensure the endpoints `/health` and `/chat` worked effectively and correctly generated JSON output. We observed the agent correctly querying the user for seniority and technical specifics when faced with vague inputs (e.g., "I am hiring a Java developer") and holding off on returning recommendations until the context was fully established.
+## Evaluation Approach & The 10 Public Traces
+We used the provided 10 public conversation traces as the foundation for our system prompt and constraints. By analyzing the traces, we identified key failure modes to guard against, such as the agent hallucinating tests, responding too eagerly to vague requests, and failing to map `test_type` to single characters (K, P, S, etc.). 
+
+We tested the API manually against the patterns seen in these traces to ensure the agent correctly queries the user for seniority and technical specifics when faced with vague inputs (e.g., "I am hiring a Java developer") and correctly filters the injected catalog without hallucinations.
 
 ### What Didn't Work
 - **Using older models**: Initially, `gemini-1.5-pro` was considered, but the API version routing resulted in connection issues and slower speeds. Switching to `gemini-2.5-flash` provided instantaneous speeds while maintaining reasoning capabilities, easily solving the 30-second timeout risk.

@@ -1,11 +1,35 @@
 import os
 import json
+import asyncio
+import urllib.request
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from agent import process_chat
 
-app = FastAPI()
+async def keep_alive():
+    while True:
+        await asyncio.sleep(14 * 60) # 14 minutes
+        url = os.getenv("RENDER_EXTERNAL_URL")
+        if url:
+            try:
+                urllib.request.urlopen(f"{url}/health")
+                print(f"Pinged {url}/health to keep service alive.")
+            except Exception as e:
+                print("Failed to ping self:", e)
+        else:
+            print("RENDER_EXTERNAL_URL not set, skipping keep-alive ping.")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: spawn background task
+    task = asyncio.create_task(keep_alive())
+    yield
+    # Shutdown: cancel task
+    task.cancel()
+
+app = FastAPI(lifespan=lifespan)
 
 class Message(BaseModel):
     role: str
